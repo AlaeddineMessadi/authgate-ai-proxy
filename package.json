@@ -1,0 +1,15 @@
+{
+  "name": "claude-proxy",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./server.mjs",
+  "bin": {
+    "claude-proxy": "./server.mjs"
+  },
+  "scripts": {
+    "start": "bun run server.mjs"
+  },
+  "dependencies": {
+    "@openauthjs/openauth": "^0.4.3"
+  }
+}
