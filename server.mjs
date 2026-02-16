@@ -1772,8 +1772,38 @@ async function main() {
   console.log(`\nReady to accept requests.\n`);
 }
 
-main().catch((e) => {
-  console.error("Fatal:", e.message);
-  console.error(e.stack);
-  process.exit(1);
-});
+// ═════════════════════════════════════════════════════════════════════════════
+// EXPORTS FOR TESTING
+// ═════════════════════════════════════════════════════════════════════════════
+
+export {
+  detectProvider,
+  resolveGoogleModel,
+  parseGoogleRefresh,
+  decodeJWT,
+  normalizeCodexModel,
+  openaiToGemini,
+  geminiToOpenaiResponse,
+  openaiToAnthropic,
+  anthropicToOpenaiResponse,
+  openaiChatToCodexResponses,
+  codexResponseToOpenaiChat,
+  parseCodexSseForFinalResponse,
+  stripToolPrefix,
+  transformAnthropicRequestBody,
+  CODEX_MODEL_MAP,
+  ALL_MODELS,
+};
+
+// Only start the server when run directly (not when imported for testing)
+const isMainModule = typeof Bun !== "undefined"
+  ? Bun.main === import.meta.path
+  : process.argv[1] && import.meta.url.endsWith(process.argv[1]);
+
+if (isMainModule) {
+  main().catch((e) => {
+    console.error("Fatal:", e.message);
+    console.error(e.stack);
+    process.exit(1);
+  });
+}
