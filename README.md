@@ -140,11 +140,12 @@ curl http://localhost:4000/v1/chat/completions \
 </details>
 
 <details>
-<summary><strong>OpenAI Codex</strong> — 6 models</summary>
+<summary><strong>OpenAI Codex</strong> — 7 models</summary>
 
 | Model | Description |
 |-------|-------------|
-| `gpt-5.2` | GPT-5.2 (latest) |
+| `gpt-5.3-codex` | GPT-5.3 Codex (latest) |
+| `gpt-5.2` | GPT-5.2 |
 | `gpt-5.2-codex` | GPT-5.2 Codex |
 | `gpt-5.1-codex` | GPT-5.1 Codex |
 | `gpt-5.1-codex-max` | GPT-5.1 Codex Max |
