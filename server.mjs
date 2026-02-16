@@ -26,6 +26,7 @@ import { closeRL, showStatusAndPrompt } from "./lib/cli.mjs";
 export {
   detectProvider,
   resolveGoogleModel,
+  isAntigravityModel,
   parseGoogleRefresh,
   decodeJWT,
   normalizeCodexModel,

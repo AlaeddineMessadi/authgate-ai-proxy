@@ -2,6 +2,7 @@ import { describe, test, expect } from "bun:test";
 import {
   detectProvider,
   resolveGoogleModel,
+  isAntigravityModel,
   parseGoogleRefresh,
   decodeJWT,
   normalizeCodexModel,
@@ -68,20 +69,66 @@ describe("detectProvider", () => {
 
 describe("resolveGoogleModel", () => {
   test("strips antigravity- prefix", () => {
-    expect(resolveGoogleModel("antigravity-gemini-3-pro")).toBe("gemini-3-pro");
+    expect(resolveGoogleModel("antigravity-gemini-3-pro")).toBe("gemini-3-pro-low");
     expect(resolveGoogleModel("antigravity-claude-sonnet-4-5")).toBe("claude-sonnet-4-5");
     expect(resolveGoogleModel("antigravity-gemini-2.5-flash")).toBe("gemini-2.5-flash");
   });
 
-  test("passes through non-prefixed models", () => {
+  test("adds -low suffix to gemini-3-pro (Antigravity API requires tier)", () => {
+    expect(resolveGoogleModel("gemini-3-pro")).toBe("gemini-3-pro-low");
+    expect(resolveGoogleModel("antigravity-gemini-3-pro")).toBe("gemini-3-pro-low");
+  });
+
+  test("preserves explicit tier suffix on gemini-3-pro", () => {
+    expect(resolveGoogleModel("gemini-3-pro-high")).toBe("gemini-3-pro-high");
+    expect(resolveGoogleModel("antigravity-gemini-3-pro-low")).toBe("gemini-3-pro-low");
+  });
+
+  test("does not add tier to gemini-3-flash", () => {
+    expect(resolveGoogleModel("antigravity-gemini-3-flash")).toBe("gemini-3-flash");
+    expect(resolveGoogleModel("gemini-3-flash")).toBe("gemini-3-flash");
+  });
+
+  test("passes through -preview models as-is", () => {
+    expect(resolveGoogleModel("gemini-3-pro-preview")).toBe("gemini-3-pro-preview");
+    expect(resolveGoogleModel("gemini-3-flash-preview")).toBe("gemini-3-flash-preview");
+  });
+
+  test("passes through non-prefixed gemini 2.x models", () => {
     expect(resolveGoogleModel("gemini-2.5-flash")).toBe("gemini-2.5-flash");
-    expect(resolveGoogleModel("gemini-3-pro")).toBe("gemini-3-pro");
+    expect(resolveGoogleModel("gemini-2.5-pro")).toBe("gemini-2.5-pro");
   });
 
   test("defaults to gemini-2.5-pro when empty/null", () => {
     expect(resolveGoogleModel(null)).toBe("gemini-2.5-pro");
     expect(resolveGoogleModel(undefined)).toBe("gemini-2.5-pro");
     expect(resolveGoogleModel("")).toBe("gemini-2.5-pro");
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// isAntigravityModel
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe("isAntigravityModel", () => {
+  test("returns true for antigravity- prefix", () => {
+    expect(isAntigravityModel("antigravity-gemini-3-pro")).toBe(true);
+    expect(isAntigravityModel("antigravity-claude-sonnet-4-5")).toBe(true);
+  });
+
+  test("returns true for Claude models via Google", () => {
+    expect(isAntigravityModel("claude-opus-4-6-thinking")).toBe(true);
+  });
+
+  test("returns false for bare gemini models (CLI path)", () => {
+    expect(isAntigravityModel("gemini-2.5-pro")).toBe(false);
+    expect(isAntigravityModel("gemini-3-pro-preview")).toBe(false);
+    expect(isAntigravityModel("gemini-3-flash-preview")).toBe(false);
+  });
+
+  test("returns false for null/empty", () => {
+    expect(isAntigravityModel(null)).toBe(false);
+    expect(isAntigravityModel("")).toBe(false);
   });
 });
 
@@ -260,7 +307,7 @@ describe("ALL_MODELS", () => {
   test("contains key models", () => {
     const ids = ALL_MODELS.map((m) => m.id);
     expect(ids).toContain("claude-opus-4-6");
-    expect(ids).toContain("antigravity-gemini-2.5-pro");
+    expect(ids).toContain("antigravity-gemini-3-pro");
     expect(ids).toContain("gpt-5.1-codex");
   });
 });
