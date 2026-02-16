@@ -10,8 +10,11 @@ Run it once, authenticate, and point any client at `http://localhost:4000`.
 # Install dependencies
 bun install
 
-# Start the proxy
+# Start the proxy (interactive — prompts for authentication)
 bun start
+
+# Or start in background (daemon mode, no prompts)
+PROXY_NO_PROMPT=1 nohup bun server.mjs > /tmp/proxy-server.log 2>&1 &
 ```
 
 On first run you'll be prompted to authenticate with one or more providers:
@@ -32,7 +35,7 @@ Tokens are saved to `~/.config/claude-proxy/tokens.json` and auto-refreshed on s
 
 ### Anthropic Claude
 - **Auth**: OAuth (Claude Pro/Max subscription) or manual API key
-- **Models**: `claude-opus-4-6`, `claude-sonnet-4-20250514`, `claude-haiku-3-5-20241022`, etc.
+- **Models**: `claude-opus-4-6`, `claude-sonnet-4-20250514`, `claude-3-5-haiku-20241022`, etc.
 - **Formats**: Both `/v1/messages` (native) and `/v1/chat/completions` (OpenAI-compat)
 
 ### Google Antigravity (Gemini)
@@ -49,7 +52,7 @@ Tokens are saved to `~/.config/claude-proxy/tokens.json` and auto-refreshed on s
 
 | Method | Path | Format | Description |
 |--------|------|--------|-------------|
-| `GET` | `/` | - | Health check and provider status |
+| `GET` | `/` | — | Health check and provider status |
 | `GET` | `/v1/models` | OpenAI | List all available models (all providers) |
 | `POST` | `/v1/messages` | Anthropic | Anthropic Messages API (Anthropic provider only) |
 | `POST` | `/v1/chat/completions` | OpenAI | OpenAI Chat Completions API (auto-routes by model) |
@@ -83,8 +86,9 @@ curl http://localhost:4000/v1/chat/completions \
 curl http://localhost:4000/v1/chat/completions \
   -H "content-type: application/json" \
   -d '{
-    "model": "antigravity-gemini-3-pro",
-    "messages": [{"role": "user", "content": "Hello"}]
+    "model": "antigravity-gemini-2.5-flash",
+    "messages": [{"role": "user", "content": "Hello"}],
+    "max_tokens": 200
   }'
 ```
 
@@ -101,6 +105,8 @@ curl http://localhost:4000/v1/chat/completions \
 
 ### Streaming
 
+All three providers support streaming via `"stream": true`:
+
 ```bash
 curl http://localhost:4000/v1/chat/completions \
   -H "content-type: application/json" \
@@ -110,6 +116,8 @@ curl http://localhost:4000/v1/chat/completions \
     "messages": [{"role": "user", "content": "Hello"}]
   }'
 ```
+
+Streaming responses use the OpenAI SSE format (`data: {...}\n\n`) regardless of which provider handles the request.
 
 ### Anthropic Native Format
 
@@ -146,7 +154,8 @@ response = client.chat.completions.create(
 
 # Google Gemini
 response = client.chat.completions.create(
-    model="antigravity-gemini-3-pro",
+    model="antigravity-gemini-2.5-flash",
+    max_tokens=200,
     messages=[{"role": "user", "content": "Hello"}],
 )
 
@@ -170,12 +179,24 @@ response = client.messages.create(
 )
 ```
 
-### Cursor / Continue / Aider
+### Cursor / Continue / Aider / OpenCode
 
 Set the base URL to `http://localhost:4000/v1` and use any string as the API key.
 
 ```bash
+# Aider
 aider --openai-api-base http://localhost:4000/v1 --openai-api-key unused
+
+# OpenCode (opencode.jsonc)
+# {
+#   "provider": {
+#     "proxy": {
+#       "type": "openai",
+#       "baseURL": "http://localhost:4000/v1",
+#       "apiKey": "unused"
+#     }
+#   }
+# }
 ```
 
 ## Configuration
@@ -183,7 +204,30 @@ aider --openai-api-base http://localhost:4000/v1 --openai-api-key unused
 | Env Var | Default | Description |
 |---------|---------|-------------|
 | `PORT` | `4000` | Port to listen on |
-| `HOST` | `0.0.0.0` | Bind address (0.0.0.0 for Docker access) |
+| `HOST` | `0.0.0.0` | Bind address (`0.0.0.0` for Docker/remote access) |
+| `PROXY_NO_PROMPT` | — | Set to `1` to skip interactive auth prompts (daemon mode) |
+
+CLI flag: `--no-prompt` is equivalent to `PROXY_NO_PROMPT=1`.
+
+## Background / Daemon Mode
+
+To run the proxy as a background service:
+
+```bash
+# Using the helper script
+./start-bg.sh
+
+# Or manually
+PROXY_NO_PROMPT=1 nohup bun server.mjs > /tmp/proxy-server.log 2>&1 &
+
+# Check logs
+tail -f /tmp/proxy-server.log
+
+# Stop
+kill $(pgrep -f "bun.*server.mjs")
+```
+
+Note: You must authenticate at least once interactively before running in daemon mode. The daemon will use saved tokens from `~/.config/claude-proxy/tokens.json`.
 
 ## Token Storage
 
@@ -192,6 +236,15 @@ Tokens are stored at `~/.config/claude-proxy/tokens.json`. Delete this file to f
 ```bash
 rm ~/.config/claude-proxy/tokens.json
 ```
+
+## Testing
+
+```bash
+# Run the unit test suite (85 tests)
+bun test
+```
+
+Tests cover all format conversion functions, model routing, model normalization, JWT decoding, and request/response translation between OpenAI, Anthropic, and Gemini formats.
 
 ## How It Works
 
@@ -209,22 +262,25 @@ rm ~/.config/claude-proxy/tokens.json
 - Injects `Bearer` token and required OAuth beta headers
 - Sets `User-Agent` to match official Claude CLI
 - Appends `?beta=true` to upstream requests
-- Handles tool name prefixing/stripping
+- Handles tool name prefixing (`mcp_`) and stripping
+- Rewrites `OpenCode` → `Claude Code` in system prompts
 
 **Google Antigravity:**
-- Uses daily sandbox endpoint with Antigravity project wrapping
+- Uses prod endpoint with Gemini CLI headers and Antigravity project wrapping
+- Endpoint fallback with deprecation message detection (prod → daily → autopush)
 - Resolves project ID via `loadCodeAssist` on first auth
 - Supports both Gemini native and Claude-via-Antigravity models
 
 **OpenAI Codex:**
 - Rewrites to ChatGPT backend API (`chatgpt.com/backend-api/codex/responses`)
 - Extracts `chatgpt-account-id` from JWT token
-- Always uses `store=false`, `stream=true` (converts SSE→JSON for non-streaming)
+- Always uses `store=false`, `stream=true` (converts SSE→JSON for non-streaming callers)
 - Model name normalization (e.g., `gpt-5.1-codex-low` → `gpt-5.1-codex`)
+- Requires non-empty `instructions` field (extracted from system messages)
 
 ## Requirements
 
-- [Bun](https://bun.sh) runtime
+- [Bun](https://bun.sh) runtime (v1.0+)
 
 ## License
 
