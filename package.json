@@ -1,11 +1,18 @@
 {
-  "name": "authgate-ai-proxy",
+  "name": "@AlaeddineMessadi/authgate-ai-proxy",
   "version": "1.0.0",
   "description": "Local OAuth proxy for Anthropic Claude, Google Gemini, and OpenAI Codex — use your subscriptions without per-token API fees",
   "type": "module",
   "main": "./server.mjs",
   "bin": {
     "authgate-proxy": "./server.mjs"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlaeddineMessadi/authgate-ai-proxy.git"
   },
   "scripts": {
     "start": "bun run server.mjs",
