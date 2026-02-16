@@ -260,7 +260,7 @@ describe("ALL_MODELS", () => {
   test("contains key models", () => {
     const ids = ALL_MODELS.map((m) => m.id);
     expect(ids).toContain("claude-opus-4-6");
-    expect(ids).toContain("antigravity-gemini-3-pro");
+    expect(ids).toContain("antigravity-gemini-2.5-pro");
     expect(ids).toContain("gpt-5.1-codex");
   });
 });
