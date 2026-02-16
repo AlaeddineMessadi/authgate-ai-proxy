@@ -1,23 +1,38 @@
-# Multi-Provider Auth Proxy
+# AuthGate AI Proxy
 
-A local proxy server that authenticates with **Anthropic Claude**, **Google Antigravity (Gemini)**, and **OpenAI Codex (ChatGPT)** via OAuth, then serves requests in an **OpenAI-compatible** format. Use your existing subscriptions (Claude Pro/Max, Google AI, ChatGPT Plus/Pro) without paying per-token API fees.
+A local OAuth proxy server that authenticates with **Anthropic Claude**, **Google Antigravity (Gemini)**, and **OpenAI Codex (ChatGPT)** via OAuth and serves requests through a unified **OpenAI-compatible** API. Use your existing subscriptions (Claude Pro/Max, Google AI/Gemini Code Assist, ChatGPT Plus/Pro) without paying per-token API fees.
 
 Run it once, authenticate, and point any client at `http://localhost:4000`.
 
+## Prerequisites
+
+Before running AuthGate, you need an active account with at least one of these providers:
+
+| Provider | What You Need | Sign Up |
+|----------|--------------|---------|
+| **Anthropic Claude** | Claude Pro or Max subscription | [console.anthropic.com](https://console.anthropic.com) |
+| **Google Gemini** | Google account with Gemini / Code Assist access | [ai.google.dev](https://ai.google.dev) |
+| **OpenAI ChatGPT** | ChatGPT Plus or Pro subscription | [chat.openai.com](https://chat.openai.com) |
+
+You don't need all three. AuthGate works with any combination of providers. Authenticate with the ones you have.
+
 ## Quick Start
 
+### 1. Install
+
 ```bash
-# Install dependencies
+git clone https://github.com/AlaeddineMessadi/authgate-ai-proxy.git
+cd authgate-ai-proxy
 bun install
-
-# Start the proxy (interactive — prompts for authentication)
-bun start
-
-# Or start in background (daemon mode, no prompts)
-PROXY_NO_PROMPT=1 nohup bun server.mjs > /tmp/proxy-server.log 2>&1 &
 ```
 
-On first run you'll be prompted to authenticate with one or more providers:
+### 2. Authenticate
+
+```bash
+bun start
+```
+
+On first run, you'll be prompted to authenticate with one or more providers:
 
 ```
 Select provider to authenticate:
@@ -29,33 +44,75 @@ Select provider to authenticate:
   5) Skip (use already saved tokens)
 ```
 
-Tokens are saved to `~/.config/claude-proxy/tokens.json` and auto-refreshed on subsequent runs.
+For each provider, AuthGate prints an OAuth URL. Copy it, open it in your browser, sign in, and paste the callback URL back. Tokens are saved to `~/.config/claude-proxy/tokens.json` and auto-refreshed on subsequent runs.
 
-## Providers
+### 3. Use
+
+```bash
+# The proxy is now running on http://localhost:4000
+# Point any OpenAI-compatible client at it:
+
+curl http://localhost:4000/v1/chat/completions \
+  -H "content-type: application/json" \
+  -d '{
+    "model": "claude-opus-4-6",
+    "messages": [{"role": "user", "content": "Hello!"}]
+  }'
+```
+
+## Available Models
 
 ### Anthropic Claude
-- **Auth**: OAuth (Claude Pro/Max subscription) or manual API key
-- **Models**: `claude-opus-4-6`, `claude-sonnet-4-20250514`, `claude-3-5-haiku-20241022`, etc.
-- **Formats**: Both `/v1/messages` (native) and `/v1/chat/completions` (OpenAI-compat)
 
-### Google Antigravity (Gemini)
-- **Auth**: Google OAuth (uses Gemini/Cloud Code Assist)
-- **Models**: `antigravity-gemini-3-pro`, `antigravity-gemini-3-flash`, `antigravity-gemini-2.5-pro`, `antigravity-claude-sonnet-4-5`, etc.
-- **Format**: `/v1/chat/completions` (OpenAI-compat, auto-translates to Gemini API)
+| Model | Description |
+|-------|-------------|
+| `claude-opus-4-6` | Claude Opus 4.6 (latest) |
+| `claude-opus-4-20250514` | Claude Opus 4 |
+| `claude-sonnet-4-20250514` | Claude Sonnet 4 |
+| `claude-3-5-haiku-20241022` | Claude 3.5 Haiku (fast) |
+
+### Google Gemini (Antigravity + CLI)
+
+**Antigravity models** (require Gemini Code Assist license):
+
+| Model | Description |
+|-------|-------------|
+| `antigravity-gemini-3-pro` | Gemini 3 Pro with thinking |
+| `antigravity-gemini-3-flash` | Gemini 3 Flash with thinking |
+| `antigravity-claude-sonnet-4-5` | Claude Sonnet 4.5 via Google |
+| `antigravity-claude-opus-4-5-thinking` | Claude Opus 4.5 with thinking via Google |
+| `antigravity-claude-opus-4-6-thinking` | Claude Opus 4.6 with thinking via Google |
+
+**Gemini CLI models** (standard Google account):
+
+| Model | Description |
+|-------|-------------|
+| `gemini-2.5-pro` | Gemini 2.5 Pro |
+| `gemini-2.5-flash` | Gemini 2.5 Flash |
+| `gemini-2.5-flash-lite` | Gemini 2.5 Flash Lite |
+| `gemini-2.0-flash` | Gemini 2.0 Flash |
+| `gemini-3-pro-preview` | Gemini 3 Pro (preview) |
+| `gemini-3-flash-preview` | Gemini 3 Flash (preview) |
 
 ### OpenAI Codex (ChatGPT)
-- **Auth**: OpenAI OAuth (ChatGPT Plus/Pro subscription)
-- **Models**: `gpt-5.2`, `gpt-5.2-codex`, `gpt-5.1-codex`, `gpt-5.1-codex-max`, `gpt-5.1-codex-mini`, `gpt-5.1`
-- **Format**: `/v1/chat/completions` (OpenAI-compat, auto-translates to Codex Responses API)
+
+| Model | Description |
+|-------|-------------|
+| `gpt-5.2` | GPT-5.2 |
+| `gpt-5.2-codex` | GPT-5.2 Codex |
+| `gpt-5.1-codex` | GPT-5.1 Codex |
+| `gpt-5.1-codex-max` | GPT-5.1 Codex Max |
+| `gpt-5.1-codex-mini` | GPT-5.1 Codex Mini |
+| `gpt-5.1` | GPT-5.1 |
 
 ## Endpoints
 
 | Method | Path | Format | Description |
 |--------|------|--------|-------------|
-| `GET` | `/` | — | Health check and provider status |
-| `GET` | `/v1/models` | OpenAI | List all available models (all providers) |
-| `POST` | `/v1/messages` | Anthropic | Anthropic Messages API (Anthropic provider only) |
-| `POST` | `/v1/chat/completions` | OpenAI | OpenAI Chat Completions API (auto-routes by model) |
+| `GET` | `/` | -- | Health check and provider status |
+| `GET` | `/v1/models` | OpenAI | List all available models |
+| `POST` | `/v1/messages` | Anthropic | Anthropic Messages API (Claude only) |
+| `POST` | `/v1/chat/completions` | OpenAI | Chat Completions API (all providers) |
 
 ## Provider Routing
 
@@ -63,13 +120,13 @@ The `/v1/chat/completions` endpoint automatically routes to the correct provider
 
 | Model Pattern | Provider |
 |---|---|
-| `antigravity-*`, `gemini-*` | Google Antigravity |
+| `antigravity-*`, `gemini-*` | Google (Antigravity or CLI) |
 | `gpt-*`, `*codex*` | OpenAI Codex |
 | `claude-*`, everything else | Anthropic Claude |
 
 ## Usage Examples
 
-### Anthropic Claude (OpenAI format)
+### Anthropic Claude
 
 ```bash
 curl http://localhost:4000/v1/chat/completions \
@@ -86,9 +143,9 @@ curl http://localhost:4000/v1/chat/completions \
 curl http://localhost:4000/v1/chat/completions \
   -H "content-type: application/json" \
   -d '{
-    "model": "antigravity-gemini-2.5-flash",
+    "model": "antigravity-gemini-3-flash",
     "messages": [{"role": "user", "content": "Hello"}],
-    "max_tokens": 200
+    "max_tokens": 500
   }'
 ```
 
@@ -105,7 +162,7 @@ curl http://localhost:4000/v1/chat/completions \
 
 ### Streaming
 
-All three providers support streaming via `"stream": true`:
+All providers support streaming via `"stream": true`. Responses use the standard OpenAI SSE format (`data: {...}\n\n`):
 
 ```bash
 curl http://localhost:4000/v1/chat/completions \
@@ -116,8 +173,6 @@ curl http://localhost:4000/v1/chat/completions \
     "messages": [{"role": "user", "content": "Hello"}]
   }'
 ```
-
-Streaming responses use the OpenAI SSE format (`data: {...}\n\n`) regardless of which provider handles the request.
 
 ### Anthropic Native Format
 
@@ -133,35 +188,16 @@ curl http://localhost:4000/v1/messages \
 
 ## Client Configuration
 
-### Docker Container (via host.docker.internal)
-
-```
-LLM_BASE_URL=http://host.docker.internal:4000/v1
-LLM_API_KEY="unused"
-```
-
 ### OpenAI Python SDK
 
 ```python
 from openai import OpenAI
 
-# Anthropic
 client = OpenAI(base_url="http://localhost:4000/v1", api_key="unused")
-response = client.chat.completions.create(
-    model="claude-opus-4-6",
-    messages=[{"role": "user", "content": "Hello"}],
-)
 
-# Google Gemini
+# Any provider works with the same client:
 response = client.chat.completions.create(
-    model="antigravity-gemini-2.5-flash",
-    max_tokens=200,
-    messages=[{"role": "user", "content": "Hello"}],
-)
-
-# OpenAI Codex
-response = client.chat.completions.create(
-    model="gpt-5.1-codex",
+    model="claude-opus-4-6",  # or "gemini-2.5-flash", "gpt-5.1-codex"
     messages=[{"role": "user", "content": "Hello"}],
 )
 ```
@@ -179,15 +215,22 @@ response = client.messages.create(
 )
 ```
 
+### Docker Container
+
+```
+LLM_BASE_URL=http://host.docker.internal:4000/v1
+LLM_API_KEY="unused"
+```
+
 ### Cursor / Continue / Aider / OpenCode
 
-Set the base URL to `http://localhost:4000/v1` and use any string as the API key.
+Set the base URL to `http://localhost:4000/v1` and use any string as the API key:
 
 ```bash
 # Aider
 aider --openai-api-base http://localhost:4000/v1 --openai-api-key unused
 
-# OpenCode (opencode.jsonc)
+# OpenCode (opencode.json)
 # {
 #   "provider": {
 #     "proxy": {
@@ -205,29 +248,27 @@ aider --openai-api-base http://localhost:4000/v1 --openai-api-key unused
 |---------|---------|-------------|
 | `PORT` | `4000` | Port to listen on |
 | `HOST` | `0.0.0.0` | Bind address (`0.0.0.0` for Docker/remote access) |
-| `PROXY_NO_PROMPT` | — | Set to `1` to skip interactive auth prompts (daemon mode) |
+| `PROXY_NO_PROMPT` | -- | Set to `1` to skip interactive auth prompts (daemon mode) |
 
 CLI flag: `--no-prompt` is equivalent to `PROXY_NO_PROMPT=1`.
 
 ## Background / Daemon Mode
 
-To run the proxy as a background service:
+You must authenticate at least once interactively before running in daemon mode. The daemon will use saved tokens from `~/.config/claude-proxy/tokens.json`.
 
 ```bash
 # Using the helper script
 ./start-bg.sh
 
 # Or manually
-PROXY_NO_PROMPT=1 nohup bun server.mjs > /tmp/proxy-server.log 2>&1 &
+PROXY_NO_PROMPT=1 nohup bun server.mjs > /tmp/authgate.log 2>&1 &
 
 # Check logs
-tail -f /tmp/proxy-server.log
+tail -f /tmp/authgate.log
 
 # Stop
 kill $(pgrep -f "bun.*server.mjs")
 ```
-
-Note: You must authenticate at least once interactively before running in daemon mode. The daemon will use saved tokens from `~/.config/claude-proxy/tokens.json`.
 
 ## Token Storage
 
@@ -240,47 +281,50 @@ rm ~/.config/claude-proxy/tokens.json
 ## Testing
 
 ```bash
-# Run the unit test suite (85 tests)
 bun test
 ```
 
-Tests cover all format conversion functions, model routing, model normalization, JWT decoding, and request/response translation between OpenAI, Anthropic, and Gemini formats.
+93 tests covering format conversion, model routing, model normalization, JWT decoding, and request/response translation between OpenAI, Anthropic, and Gemini formats.
 
 ## How It Works
 
 1. **Authentication**: On first run, authenticates with one or more providers via OAuth (PKCE flow) or accepts a manual API key (Anthropic only).
 2. **Token management**: OAuth tokens are persisted to disk and auto-refreshed when expired.
-3. **Provider routing**: The model name in each request determines which provider to use.
-4. **Format translation**: All providers accept OpenAI chat/completions format. The proxy translates:
-   - **Anthropic**: OpenAI messages → Anthropic Messages API, including streaming SSE translation
-   - **Google**: OpenAI messages → Gemini generativeLanguage API via Antigravity wrapper
-   - **OpenAI**: OpenAI messages → Codex Responses API format
+3. **Provider routing**: The model name in each request determines which provider handles it.
+4. **Format translation**: All providers accept OpenAI chat/completions format. The proxy translates to each provider's native API format and translates responses back.
 
-### Provider-specific behaviors
+### Google Dual Routing
 
-**Anthropic OAuth mode:**
-- Injects `Bearer` token and required OAuth beta headers
-- Sets `User-Agent` to match official Claude CLI
-- Appends `?beta=true` to upstream requests
-- Handles tool name prefixing (`mcp_`) and stripping
-- Rewrites `OpenCode` → `Claude Code` in system prompts
+Google models use two separate paths:
 
-**Google Antigravity:**
-- Uses prod endpoint with Gemini CLI headers and Antigravity project wrapping
-- Endpoint fallback with deprecation message detection (prod → daily → autopush)
-- Resolves project ID via `loadCodeAssist` on first auth
-- Supports both Gemini native and Claude-via-Antigravity models
+- **Antigravity** (`antigravity-*` prefix): Routes to the daily sandbox endpoint with Antigravity headers. Required for Gemini 3 models and Claude-via-Google models.
+- **Gemini CLI** (bare `gemini-*` prefix): Routes to the production endpoint with Gemini CLI headers. Used for Gemini 2.x and `*-preview` models.
 
-**OpenAI Codex:**
-- Rewrites to ChatGPT backend API (`chatgpt.com/backend-api/codex/responses`)
-- Extracts `chatgpt-account-id` from JWT token
-- Always uses `store=false`, `stream=true` (converts SSE→JSON for non-streaming callers)
-- Model name normalization (e.g., `gpt-5.1-codex-low` → `gpt-5.1-codex`)
-- Requires non-empty `instructions` field (extracted from system messages)
+## Architecture
+
+```
+lib/
+  constants.mjs           Config constants (ports, client IDs, endpoints)
+  tokens.mjs              Token persistence (load/save)
+  models.mjs              Provider detection, model maps, routing logic
+  transforms.mjs          Format conversions and stream transformers
+  providers/
+    anthropic.mjs          Anthropic OAuth and proxy
+    google.mjs             Google Antigravity/CLI OAuth and proxy
+    openai.mjs             OpenAI Codex OAuth and proxy
+  handler.mjs             HTTP request handler
+  cli.mjs                 Interactive CLI authentication
+server.mjs                Entry point (re-exports for testing)
+server.test.mjs           Unit tests (93 tests)
+```
 
 ## Requirements
 
 - [Bun](https://bun.sh) runtime (v1.0+)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, coding standards, and how to add new providers.
 
 ## License
 

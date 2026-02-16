@@ -1,10 +1,11 @@
 {
-  "name": "claude-proxy",
+  "name": "authgate-ai-proxy",
   "version": "1.0.0",
+  "description": "Local OAuth proxy for Anthropic Claude, Google Gemini, and OpenAI Codex — use your subscriptions without per-token API fees",
   "type": "module",
   "main": "./server.mjs",
   "bin": {
-    "claude-proxy": "./server.mjs"
+    "authgate-proxy": "./server.mjs"
   },
   "scripts": {
     "start": "bun run server.mjs",
