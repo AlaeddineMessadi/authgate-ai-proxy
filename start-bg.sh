@@ -1,5 +1,4 @@
 #!/bin/bash
-# Start the proxy server in background, auto-answering "n" to prompts
+# Start the proxy server in background mode
 cd "$(dirname "$0")"
-export PROXY_NO_PROMPT=1
-exec bun server.mjs "$@"
+exec bun server.mjs --background --no-prompt "$@"
