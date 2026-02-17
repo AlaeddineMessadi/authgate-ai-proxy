@@ -1,6 +1,6 @@
 {
   "name": "@AlaeddineMessadi/authgate-ai-proxy",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "Local OAuth proxy for Anthropic Claude, Google Gemini, and OpenAI Codex — use your subscriptions without per-token API fees",
   "type": "module",
   "main": "./server.mjs",
