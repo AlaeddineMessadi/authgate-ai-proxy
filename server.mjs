@@ -22,6 +22,7 @@ import { tokens } from "./lib/tokens.mjs";
 import { ALL_MODELS } from "./lib/models.mjs";
 import { handleRequest } from "./lib/handler.mjs";
 import { closeRL, showStatusAndPrompt } from "./lib/cli.mjs";
+import { getUsage, load as reloadUsage } from "./lib/usage.mjs";
 
 const PID_FILE = join(CONFIG_DIR, "proxy.pid");
 
@@ -84,6 +85,9 @@ ${b}OPTIONS${r}
   ${g}--stop${r}                Stop a running background server
   ${g}--models${r}              List all available models and exit
   ${g}--status${r}              Show provider auth status and exit
+  ${g}--usage${r}               Show token usage statistics and exit
+  ${g}--usage --watch${r}       Live-updating usage dashboard (refreshes every 2s)
+  ${g}--usage -w${r}            Short alias for --usage --watch
 
 ${b}ENVIRONMENT VARIABLES${r}
   ${y}PORT${r}                  Server port            ${d}(default: 4000)${r}
@@ -106,10 +110,18 @@ ${b}EXAMPLES${r}
   ${d}# Just list available models${r}
   ${c}bun server.mjs --models${r}
 
+  ${d}# Show token usage statistics${r}
+  ${c}bun server.mjs --usage${r}
+
+  ${d}# Live usage dashboard (auto-refreshes)${r}
+  ${c}bun server.mjs --usage --watch${r}
+
 ${b}ENDPOINTS${r}  ${d}(once running)${r}
   POST /v1/chat/completions   OpenAI-compatible chat  ${d}(routes by model name)${r}
   POST /v1/messages           Anthropic native API    ${d}(Claude only)${r}
   GET  /v1/models             List all available models
+  GET  /v1/usage              Token usage statistics   ${d}(?since=ISO&model=ID)${r}
+  DELETE /v1/usage            Reset usage data
   GET  /                      Health check + provider status
 
 ${b}PROVIDER ROUTING${r}  ${d}(via model name in /v1/chat/completions)${r}
@@ -161,6 +173,80 @@ function printAvailableModels() {
     }
   }
   console.log("");
+}
+
+/**
+ * Print formatted usage stats to terminal and exit.
+ */
+function printUsage() {
+  const data = getUsage({});
+  const b = "\x1b[1m";
+  const d = "\x1b[2m";
+  const r = "\x1b[0m";
+  const c = "\x1b[36m";
+  const g = "\x1b[32m";
+  const y = "\x1b[33m";
+
+  console.log(`\n${b}Token Usage Summary${r}`);
+  console.log("═".repeat(55));
+
+  // Totals
+  console.log(`\n${b}Totals${r}`);
+  console.log(`  Input tokens:  ${c}${data.totals.input.toLocaleString()}${r}`);
+  console.log(`  Output tokens: ${c}${data.totals.output.toLocaleString()}${r}`);
+  console.log(`  Requests:      ${c}${data.totals.requests.toLocaleString()}${r}`);
+
+  // Per-model breakdown
+  const models = Object.entries(data.models);
+  if (models.length > 0) {
+    console.log(`\n${b}By Model${r}`);
+    console.log("  " + "─".repeat(50));
+
+    // Group by provider
+    const byProvider = {};
+    for (const [name, stats] of models) {
+      const prov = stats.provider || "unknown";
+      if (!byProvider[prov]) byProvider[prov] = [];
+      byProvider[prov].push({ name, ...stats });
+    }
+
+    const providerLabels = { anthropic: "Anthropic", google: "Google", openai: "OpenAI" };
+    for (const [prov, list] of Object.entries(byProvider)) {
+      console.log(`\n  ${y}${providerLabels[prov] || prov}${r}`);
+      for (const m of list.sort((a, b) => b.requests - a.requests)) {
+        console.log(`    ${g}${m.name}${r}`);
+        console.log(`      ${d}${m.requests} req${r}  |  ${d}in: ${m.input.toLocaleString()}${r}  |  ${d}out: ${m.output.toLocaleString()}${r}`);
+      }
+    }
+  } else {
+    console.log(`\n  ${d}No usage data recorded yet.${r}`);
+  }
+
+  // Recent activity
+  if (data.timeline && data.timeline.length > 0) {
+    const recent = data.timeline.slice(-5);
+    console.log(`\n${b}Recent Requests${r} ${d}(last ${recent.length} of ${data.timeline.length})${r}`);
+    console.log("  " + "─".repeat(50));
+    for (const entry of recent) {
+      const ts = new Date(entry.ts).toLocaleString();
+      console.log(`  ${d}${ts}${r}  ${g}${entry.model}${r}  ${d}in:${entry.input} out:${entry.output}${r}`);
+    }
+  }
+
+  console.log("");
+}
+
+/**
+ * Build copy/paste curl examples shown at startup.
+ */
+export function buildStartupCurlExamples(host, port) {
+  const curlHost = host === "0.0.0.0" ? "localhost" : host;
+  const base = `http://${curlHost}:${port}`;
+  return [
+    `curl ${base}/v1/chat/completions -H "content-type: application/json" -d '{"model": "gemini-3.1-pro-preview", "messages": [{"role": "user", "content": "Hello"}]}'`,
+    `curl ${base}/v1/chat/completions -H "content-type: application/json" -d '{"model": "antigravity-gemini-3.1-pro-low", "messages": [{"role": "user", "content": "Hello"}]}'`,
+    `curl ${base}/v1/chat/completions -H "content-type: application/json" -d '{"model": "claude-opus-4-6", "messages": [{"role": "user", "content": "Hello"}]}'`,
+  ];
 }
 
 /**
@@ -238,6 +324,27 @@ async function main() {
     process.exit(0);
   }
 
+  // --usage: show token usage stats (with optional --watch for live refresh)
+  if (args.includes("--usage")) {
+    const watch = args.includes("--watch") || args.includes("-w");
+    if (watch) {
+      const CLEAR = "\x1b[2J\x1b[H"; // clear screen + move cursor to top
+      const refresh = () => {
+        reloadUsage(); // re-read from disk (server writes every 10s)
+        process.stdout.write(CLEAR);
+        console.log("\x1b[2m  Ctrl+C to exit  |  refreshing every 2s\x1b[0m");
+        printUsage();
+      };
+      refresh();
+      setInterval(refresh, 2000);
+      // Keep process alive — Ctrl+C exits via default SIGINT
+    } else {
+      printUsage();
+      process.exit(0);
+    }
+    return;
+  }
+
   // --stop: kill background server and exit
   if (args.includes("--stop")) {
     stopBackground();
@@ -290,10 +397,15 @@ async function main() {
   console.log(`  Anthropic native: POST http://${HOST}:${PORT}/v1/messages`);
   console.log(`  OpenAI compat:    POST http://${HOST}:${PORT}/v1/chat/completions`);
   console.log(`  Models:           GET  http://${HOST}:${PORT}/v1/models`);
+  console.log(`  Usage:            GET  http://${HOST}:${PORT}/v1/usage`);
   console.log(`\nProvider routing (via model name in /v1/chat/completions):`);
   console.log(`  antigravity-*, gemini-*  → Google Antigravity`);
   console.log(`  gpt-*, *codex*           → OpenAI Codex`);
   console.log(`  claude-*, (default)      → Anthropic Claude`);
+  console.log("\nQuick test examples (copy/paste):");
+  for (const line of buildStartupCurlExamples(HOST, PORT)) {
+    console.log(`  ${line}`);
+  }
   console.log(`\nReady to accept requests.\n`);
 }
 

@@ -15,6 +15,7 @@ import {
   parseCodexSseForFinalResponse,
   stripToolPrefix,
   transformAnthropicRequestBody,
+  buildStartupCurlExamples,
   CODEX_MODEL_MAP,
   ALL_MODELS,
 } from "./server.mjs";
@@ -69,19 +70,24 @@ describe("detectProvider", () => {
 
 describe("resolveGoogleModel", () => {
   test("strips antigravity- prefix", () => {
-    expect(resolveGoogleModel("antigravity-gemini-3-pro")).toBe("gemini-3-pro-low");
+    expect(resolveGoogleModel("antigravity-gemini-3-pro")).toBe("gemini-3.1-pro-low");
     expect(resolveGoogleModel("antigravity-claude-sonnet-4-5")).toBe("claude-sonnet-4-5");
     expect(resolveGoogleModel("antigravity-gemini-2.5-flash")).toBe("gemini-2.5-flash");
   });
 
   test("adds -low suffix to gemini-3-pro (Antigravity API requires tier)", () => {
-    expect(resolveGoogleModel("gemini-3-pro")).toBe("gemini-3-pro-low");
-    expect(resolveGoogleModel("antigravity-gemini-3-pro")).toBe("gemini-3-pro-low");
+    expect(resolveGoogleModel("gemini-3-pro")).toBe("gemini-3.1-pro-low");
+    expect(resolveGoogleModel("antigravity-gemini-3-pro")).toBe("gemini-3.1-pro-low");
   });
 
   test("preserves explicit tier suffix on gemini-3-pro", () => {
-    expect(resolveGoogleModel("gemini-3-pro-high")).toBe("gemini-3-pro-high");
-    expect(resolveGoogleModel("antigravity-gemini-3-pro-low")).toBe("gemini-3-pro-low");
+    expect(resolveGoogleModel("gemini-3-pro-high")).toBe("gemini-3.1-pro-high");
+    expect(resolveGoogleModel("antigravity-gemini-3-pro-low")).toBe("gemini-3.1-pro-low");
+  });
+
+  test("adds default tier for gemini-3.1-pro aliases", () => {
+    expect(resolveGoogleModel("gemini-3.1-pro")).toBe("gemini-3.1-pro-low");
+    expect(resolveGoogleModel("antigravity-gemini-3.1-pro")).toBe("gemini-3.1-pro-low");
   });
 
   test("does not add tier to gemini-3-flash", () => {
@@ -307,7 +313,8 @@ describe("ALL_MODELS", () => {
   test("contains key models", () => {
     const ids = ALL_MODELS.map((m) => m.id);
     expect(ids).toContain("claude-opus-4-6");
-    expect(ids).toContain("antigravity-gemini-3-pro");
+    expect(ids).toContain("antigravity-gemini-3.1-pro-low");
+    expect(ids).toContain("gemini-3.1-pro-preview");
     expect(ids).toContain("gpt-5.1-codex");
   });
 });
@@ -852,5 +859,21 @@ describe("transformAnthropicRequestBody", () => {
   test("returns null/undefined as-is", () => {
     expect(transformAnthropicRequestBody(null)).toBeNull();
     expect(transformAnthropicRequestBody(undefined)).toBeUndefined();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// buildStartupCurlExamples
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe("buildStartupCurlExamples", () => {
+  test("returns copy-paste curl examples for key providers", () => {
+    const examples = buildStartupCurlExamples("localhost", 4000);
+
+    expect(Array.isArray(examples)).toBe(true);
+    expect(examples.length).toBeGreaterThanOrEqual(3);
+    expect(examples[0]).toContain("curl http://localhost:4000/v1/chat/completions");
+    expect(examples.some((line) => line.includes('"model": "gemini-3.1-pro-preview"'))).toBe(true);
+    expect(examples.some((line) => line.includes('"model": "antigravity-gemini-3.1-pro-low"'))).toBe(true);
   });
 });
