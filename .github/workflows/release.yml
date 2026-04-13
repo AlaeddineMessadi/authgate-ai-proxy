@@ -45,7 +45,7 @@ jobs:
         run: git push origin main --follow-tags
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ steps.versioning.outputs.VERSION }}
           name: Release v${{ steps.versioning.outputs.VERSION }}
